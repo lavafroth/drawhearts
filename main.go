@@ -14,7 +14,6 @@ func main() {
 		log.Fatalf("failed to create output file: %v", err)
 	}
 	defer file.Close()
-	// im dumb
 
 	width := 512
 	height := 512
@@ -23,10 +22,7 @@ func main() {
 }
 
 func createImage(writeCloser io.WriteCloser, width, height int) {
-	// Write the ppm header
-	// newlines are allowed
-	// I wonder if the P6 can be
-	// jammed in a single write call [noice]
+	// Write the ppm header newlines or spaces are allowed
 	fmt.Fprintf(writeCloser, "P6 %d %d 255\n", width, height)
 
 	// coordinates
@@ -38,19 +34,11 @@ func createImage(writeCloser io.WriteCloser, width, height int) {
 	}
 }
 
-func capRadius(radius float64) float64 {
-	if radius < 0.0 {
-		return 0.0
+func lerp(a, b, gamma float64) float64 {
+	if gamma > 1.0 {
+		gamma = 0.0
 	}
-	if radius > 1.0 {
-		return 1.0
-	}
-
-	return radius
-}
-
-func inverseRadiusFromPolarCoordinates(x, y float64) float64 {
-	return math.Pow(x, 2) + math.Pow(y, 2) - math.Pow(x, 0.66667)*y
+	return a + (b-a)*gamma
 }
 
 func shader(writeCloser io.WriteCloser, x, y float64) {
@@ -59,21 +47,23 @@ func shader(writeCloser io.WriteCloser, x, y float64) {
 	// the color at radius r should be something solid
 	// x ranges from 0 to 1
 	// we want x to range from -1 to 1
-	x_new := -(x - 0.5) * 2.0
+	x_new := (x - 0.5) * 2.0
 	y_new := -(y - 0.5) * 2.0
 
-	r := capRadius(inverseRadiusFromPolarCoordinates(x_new, y_new))
+	r := x_new*x_new + y_new*y_new - y_new*math.Abs(x_new)
+	bin_factor := 0.1
 
-	if math.IsNaN(r) {
-		x_new := (x - 0.5) * 2.0
-		r = capRadius(inverseRadiusFromPolarCoordinates(x_new, y_new))
-	}
-
-	bin_factor := 0.05
 	r_discretized := float64(int(r/bin_factor)) * bin_factor
 
-	// interpolated_x := byte(int(x * 255.0))
-	// interpolated_y := byte(int(y * 255.0))
-	interp_r := byte(r_discretized * 255.0)
-	writeCloser.Write([]byte{interp_r, interp_r, interp_r})
+	// // color
+	// red_norm := r_discretized
+	// green_norm := r_discretized + .33
+	// blue_norm := r_discretized + .66
+
+	// dark pink = #ea3c71
+	// baby pink = #f9c7cd
+	red := byte(lerp(float64(0xea), float64(0xf9), r_discretized))
+	green := byte(lerp(float64(0x3c), float64(0xc7), r_discretized))
+	blue := byte(lerp(float64(0x7a), float64(0xcd), r_discretized))
+	writeCloser.Write([]byte{red, green, blue})
 }
